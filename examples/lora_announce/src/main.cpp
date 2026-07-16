@@ -6,6 +6,10 @@
 
 #include <microReticulum.h>
 
+#if defined(ARDUINO) && defined(BOARD_STATION_G2)
+#include <StationG2UI.h>
+#endif
+
 #ifdef ARDUINO
 #include <Arduino.h>
 #if defined(ARDUINO_ARCH_NRF52) || defined(ARDUINO_NRF52_ADAFRUIT)
@@ -82,8 +86,14 @@ void onPingPacket(const RNS::Bytes& data, const RNS::Packet& packet) {
 
 RNS::Reticulum reticulum({RNS::Type::NONE});
 RNS::Interface lora_interface({RNS::Type::NONE});
+LoRaInterface* lora_driver = nullptr;
+bool reticulum_ready = false;
 RNS::Identity identity({RNS::Type::NONE});
 RNS::Destination destination({RNS::Type::NONE});
+
+#if defined(ARDUINO) && defined(BOARD_STATION_G2)
+StationG2UI station_ui;
+#endif
 
 //ExampleAnnounceHandler announce_handler((const char*)"example_utilities.announcesample.fruits");
 //RNS::HAnnounceHandler announce_handler(new ExampleAnnounceHandler("example_utilities.announcesample.fruits"));
@@ -121,10 +131,14 @@ void reticulum_setup() {
 
 		// Initialize and register interface
 		HEAD("Registering LoRaInterface instances with Transport...", RNS::LOG_TRACE);
-		lora_interface = new LoRaInterface();
+		lora_driver = new LoRaInterface();
+		lora_interface = lora_driver;
 		lora_interface.mode(RNS::Type::Interface::MODE_GATEWAY);
 		RNS::Transport::register_interface(lora_interface);
-		lora_interface.start();
+		if (!lora_interface.start()) {
+			ERROR("LoRa interface failed to start; Reticulum startup aborted.");
+			return;
+		}
 
 		HEAD("Creating Reticulum instance...", RNS::LOG_TRACE);
 		//RNS::Reticulum reticulum;
@@ -132,6 +146,7 @@ void reticulum_setup() {
 		reticulum.transport_enabled(false);
 		reticulum.probe_destination_enabled(true);
 		reticulum.start();
+		reticulum_ready = true;
 		//return;
 		// 21.9% (+0.1%)
 
@@ -173,6 +188,10 @@ void reticulum_setup() {
 
 		HEAD("Registering announce handler with Transport...", RNS::LOG_TRACE);
 		RNS::Transport::register_announce_handler(announce_handler);
+
+#if defined(ARDUINO) && defined(BOARD_STATION_G2)
+		station_ui.begin("ANNOUNCE", lora_interface, *lora_driver);
+#endif
 
 /*
 		HEAD("Announcing destination...", RNS::LOG_TRACE);
@@ -232,7 +251,7 @@ void reticulum_teardown() {
 	}
 }
 
-#ifdef ARDUINO
+#if defined(ARDUINO) && !defined(BOARD_STATION_G2)
 void userKey(void)
 {
 	//delay(10);
@@ -247,11 +266,22 @@ void setup() {
 
 #ifdef ARDUINO
 	Serial.begin(115200);
-	Serial.print("Hello from T-Beam on PlatformIO!\n");
+	Serial.print("Hello from LoRa Announce on PlatformIO!\n");
+
+#if defined(ESP32) && defined(BOARD_STATION_G2)
+	Serial.print("Flash size: ");
+	Serial.println(ESP.getFlashChipSize());
+	Serial.print("PSRAM size: ");
+	Serial.println(ESP.getPsramSize());
+	Serial.print("Free PSRAM: ");
+	Serial.println(ESP.getFreePsram());
+#endif
 
 	// Setup user button
+#if !defined(BOARD_STATION_G2)
 	pinMode(BUTTON_PIN, INPUT);
 	attachInterrupt(BUTTON_PIN, userKey, FALLING);  
+#endif
 #endif
 
 	RNS::loglevel(RNS::LOG_TRACE);
@@ -273,7 +303,12 @@ void setup() {
 
 void loop() {
 
-	reticulum.loop();
+	if (reticulum_ready) reticulum.loop();
+
+#if defined(ARDUINO) && defined(BOARD_STATION_G2)
+	station_ui.loop();
+	if (station_ui.take_long_press()) send_announce = true;
+#endif
 
 #ifdef ARDUINO
 /*

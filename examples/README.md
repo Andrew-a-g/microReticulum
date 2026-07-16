@@ -72,3 +72,61 @@ Build and upload to a connected board:
 ```
 pio run -e ttgo-t-beam -t upload
 ```
+
+## Station G2
+
+Both `lora_transport` and `lora_announce` provide explicit Station G2 region
+environments:
+
+| Environment | Frequency | Bandwidth | Spreading factor | Coding rate |
+|-------------|-----------|-----------|------------------|-------------|
+| `station-g2-eu868` | 869.431 MHz | 62.5 kHz | 9 | 4/8 |
+| `station-g2-us915` | 915.000 MHz | 62.5 kHz | 9 | 4/8 |
+
+Build or upload from either example directory:
+
+```
+pio run -e station-g2-eu868
+pio run -e station-g2-eu868 -t upload
+
+pio run -e station-g2-us915
+pio run -e station-g2-us915 -t upload
+```
+
+The dedicated `boards/station-g2.json` definition configures the ESP32-S3 for
+16 MB QIO flash, 8 MB OPI PSRAM, 80 MHz flash, a 240 MHz CPU, and native USB
+CDC. At startup the examples print the detected flash and PSRAM sizes; verify
+these before RF testing.
+
+The Station G2 SX1262 setup uses the board's DIO2-controlled RF switch, 1.8 V
+TCXO, 140 mA radio current limit, and external LNA. The configured power is
+**SX1262 drive power**, not antenna-connector output. It defaults to 17 dBm and
+the Station G2 path rejects values above 19 dBm. The vendor's indicative table
+places 17 dBm drive at roughly 35.5–36 dBm connector output and 19 dBm drive at
+roughly 36.5–37 dBm, depending on band and hardware. Treat these as estimates,
+not calibrated measurements.
+
+Station G2 receive reports retain RadioLib's raw RSSI and publish a nominal
+antenna-side RSSI after subtracting the configured 19 dB external-LNA
+correction. Serial trace output labels both values. The correction is intended
+for field comparison and is not a laboratory calibration.
+
+### OLED and button
+
+The optional application-level status UI uses I2C SDA GPIO5, SCL GPIO6,
+address `0x3c`, and GPIO38 for the button. It displays the application/profile,
+radio parameters, raw and corrected RSSI, SNR, and traffic counters. A short
+button press changes page; in `lora_announce`, a long press requests an
+announce. Button operation remains available if no OLED is fitted.
+
+The default controller is a 128x64 SH1106. To build for an SH1107-compatible
+display, add `STATION_G2_OLED_CONTROLLER=1107`, for example:
+
+```
+PLATFORMIO_BUILD_FLAGS='-DSTATION_G2_OLED_CONTROLLER=1107' \
+  pio run -e station-g2-eu868
+```
+
+The OLED is deliberately kept out of the hardware-independent
+`src/microReticulum/` library; it is linked only by the Station G2 example
+environments.

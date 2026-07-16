@@ -117,6 +117,13 @@ namespace RNS {
 		HInterface _parent_interface;
 		//Transport& _owner;
 
+	protected:
+		// Interface drivers publish receive metrics immediately before
+		// handle_incoming(); Transport snapshots them onto the packet.
+		inline void r_stat_rssi(float rssi) { _r_stat_rssi = rssi; }
+		inline void r_stat_snr(float snr) { _r_stat_snr = snr; }
+		inline void r_stat_q(float q) { _r_stat_q = q; }
+
 	private:
 		size_t _rx = 0;
 		size_t _tx = 0;

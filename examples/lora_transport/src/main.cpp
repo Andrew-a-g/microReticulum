@@ -6,6 +6,10 @@
 
 #include <microReticulum.h>
 
+#if defined(ARDUINO) && defined(BOARD_STATION_G2)
+#include <StationG2UI.h>
+#endif
+
 #ifdef ARDUINO
 #include <Arduino.h>
 #if defined(ARDUINO_ARCH_NRF52) || defined(ARDUINO_NRF52_ADAFRUIT)
@@ -26,6 +30,12 @@
 
 RNS::Reticulum reticulum({RNS::Type::NONE});
 RNS::Interface lora_interface(RNS::Type::NONE);
+LoRaInterface* lora_driver = nullptr;
+bool reticulum_ready = false;
+
+#if defined(ARDUINO) && defined(BOARD_STATION_G2)
+StationG2UI station_ui;
+#endif
 
 void reticulum_setup() {
 	INFO("Setting up Reticulum...");
@@ -42,10 +52,14 @@ void reticulum_setup() {
 
 		// Initialize and register interface
 		HEAD("Registering LoRaInterface...", RNS::LOG_TRACE);
-		lora_interface = new LoRaInterface();
+		lora_driver = new LoRaInterface();
+		lora_interface = lora_driver;
 		lora_interface.mode(RNS::Type::Interface::MODE_GATEWAY);
 		RNS::Transport::register_interface(lora_interface);
-		lora_interface.start();
+		if (!lora_interface.start()) {
+			ERROR("LoRa interface failed to start; Reticulum startup aborted.");
+			return;
+		}
 
 		HEAD("Creating Reticulum instance...", RNS::LOG_TRACE);
 		reticulum = RNS::Reticulum();
@@ -53,6 +67,11 @@ void reticulum_setup() {
 		reticulum.probe_destination_enabled(true);
 		reticulum.remote_management_enabled(true);
 		reticulum.start();
+		reticulum_ready = true;
+
+#if defined(ARDUINO) && defined(BOARD_STATION_G2)
+		station_ui.begin("TRANSPORT", lora_interface, *lora_driver);
+#endif
 
 		HEAD("RNS Transport Ready!", RNS::LOG_TRACE);
 	}
@@ -93,6 +112,14 @@ void setup() {
 	Serial.println(ESP.getHeapSize());
 	Serial.print("Free SRAM: ");
 	Serial.println(ESP.getFreeHeap());
+#if defined(BOARD_STATION_G2)
+	Serial.print("Flash size: ");
+	Serial.println(ESP.getFlashChipSize());
+	Serial.print("PSRAM size: ");
+	Serial.println(ESP.getPsramSize());
+	Serial.print("Free PSRAM: ");
+	Serial.println(ESP.getFreePsram());
+#endif
 #elif defined(ARDUINO_ARCH_NRF52) || defined(ARDUINO_NRF52_ADAFRUIT)
 	Serial.print("Total SRAM: ");
 	Serial.println(dbgHeapTotal());
@@ -109,7 +136,11 @@ void setup() {
 
 void loop() {
 
-	reticulum.loop();
+	if (reticulum_ready) reticulum.loop();
+
+#if defined(ARDUINO) && defined(BOARD_STATION_G2)
+	station_ui.loop();
+#endif
 
 }
 
